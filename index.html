@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>BRAINVITA // Neural Peg Solitaire</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+        body, html {
+            width: 100%;
+            min-height: 100%;
+            background-color: #0b0c10;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 10px;
+        }
+        #mainContainer {
+            display: flex;
+            flex-direction: row;
+            background-color: #1f2833;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+            border: 1px solid #45f3ff;
+            max-width: 100%;
+            gap: 20px;
+        }
+        
+        /* THE CRITICAL 7x7 BOARD LAYOUT CONTROLLER */
+        #solitaireBoard {
+            width: 90vw;
+            height: 90vw;
+            max-width: 500px;
+            max-height: 500px;
+            background-color: #1a1a24;
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            grid-template-rows: repeat(7, 1fr);
+            border: 4px solid #111;
+            border-radius: 8px;
+            padding: 15px;
+            gap: 8px;
+        }
+        
+        /* Hole and Grid slots styling */
+        .board-slot {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+        .invalid-dead-zone {
+            background-color: transparent; /* Corner slots are hidden */
+        }
+        .hole {
+            width: 85%;
+            height: 85%;
+            background-color: #0b0c10;
+            border: 2px solid #20222e;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            position: relative;
+        }
+
+        /* Peg Tokens Styles */
+        .peg {
+            width: 75%;
+            height: 75%;
+            background: radial-gradient(circle, #66fcf1 20%, #1f8b85 80%);
+            border-radius: 50%;
+            border: 1.5px solid #fff;
+            box-shadow: 0 3px 6px rgba(0,0,0,0.6);
+            z-index: 5;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .peg.selected {
+            background: radial-gradient(circle, #ff00ff 20%, #b300b3 80%);
+            transform: scale(1.15);
+            box-shadow: 0 0 15px #ff00ff, 0 0 25px #ff00ff;
+            border: 2px solid #ffffff;
+            animation: pulse-glow 0.4s infinite alternate;
+        }
+        @keyframes pulse-glow {
+            from { filter: brightness(1); }
+            to { filter: brightness(1.3); }
+        }
+
+        /* Sidebar Registry Modules Panels */
+        #sidebar {
+            width: 260px;
+            display: flex;
+            flex-direction: column;
+            color: #ffffff;
+        }
+        .panel {
+            background-color: #0b0c10;
+            border: 1px solid #1f2833;
+            padding: 12px;
+            border-radius: 6px;
+            margin-bottom: 12px;
+        }
+        h2 {
+            color: #66fcf1;
+            font-size: 15px;
+            margin-bottom: 6px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            border-bottom: 2px solid #1f2833;
+            padding-bottom: 3px;
+        }
+        #turnStatus {
+            font-size: 14px;
+            font-weight: bold;
+            text-align: center;
+            padding: 8px;
+            border-radius: 4px;
+            color: #000;
+            text-transform: uppercase;
+        }
+        #historyLog {
+            height: 140px;
+            overflow-y: auto;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 11px;
+            color: #c5a059;
+            line-height: 1.4;
+        }
+        button {
+            padding: 10px 15px;
+            font-size: 14px;
+            font-weight: bold;
+            border-radius: 4px;
+            border: 1px solid #45f3ff;
+            background-color: #1f2833;
+            color: white;
+            cursor: pointer;
+            width: 100%;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        button:hover {
+            background-color: #66fcf1;
+            color: black;
+        }
+
+        /* Mobile Layout Constraints */
+        @media (max-width: 850px) {
+            #mainContainer {
+                flex-direction: column;
+                align-items: center;
+                width: 100%;
+                padding: 10px;
+            }
+            #sidebar {
+                width: 90vw;
+                max-width: 500px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="mainContainer">
+        <div id="solitaireBoard"></div>
+        
+        <div id="sidebar">
+            <div class="panel">
+                <h2>System Node</h2>
+                <div id="turnStatus" style="background-color: #66fcf1; color: black;">OPERATIONAL</div>
+            </div>
+
+            <div class="panel">
+                <h2>Live Counters</h2>
+                <div style="font-size: 13px; display: flex; justify-content: space-between;">
+                    <span>PEGS REMAINING:</span>
+                    <span id="pegCount" style="color: #45f3ff; font-weight: bold;">32</span>
+                </div>
+            </div>
+
+            <div class="panel" style="flex-grow: 1;">
+                <h2>Action Log</h2>
+                <div id="historyLog">Matrix initialized. Board ready...<br></div>
+            </div>
+
+            <button id="resetBtn">RESET GRID MATCH</button>
+        </div>
+    </div>
+
+    <script>
+        const boardDOM = document.getElementById('solitaireBoard');
+        const statusBox = document.getElementById('turnStatus');
+        const countBox = document.getElementById('pegCount');
+        
+        let selectedPeg = null; // Stores structural coordinates {r, c} of chosen peg
+        let totalPegsRemaining = 32;
+        let gameState = 'PLAYING'; // PLAYING, ENDED
+
+        // English Style Brainvita Matrix grid setup (1 = Peg, 0 = Empty Hole, -1 = Unreachable Corner Slot)
+        let gridState = [];
+
+        function logMessage(text) {
+            const log = document.getElementById('historyLog');
+            log.innerHTML += `&gt; ${text}<br>`;
+            log.scrollTop = log.scrollHeight;
+        }
+
+        function buildLogicalMatrix() {
+            gridState = [
+                [-1, -1,  1,  1,  1, -1, -1],
+                [-1, -1,  1,  1,  1, -1, -1],
+                [ 1,  1,  1,  1,  1,  1,  1],
+                [ 1,  1,  1,  0,  1,  1,  1], // Slot 3,3 is the classic dead-center empty starting hole
+                [ 1,  1,  1,  1,  1,  1,  1],
+                [-1, -1,  1,  1,  1, -1, -1],
+                [-1, -1,  1,  1,  1, -1, -1]
+            ];
+            totalPegsRemaining = 32;
+            selectedPeg = null;
+            gameState = 'PLAYING';
+            if(countBox) countBox.innerText = totalPegsRemaining;
+        }
+
+        function drawBoardDOM() {
+            boardDOM.innerHTML = '';
+            for (let r = 0; r < 7; r++) {
+                for (let c = 0; c < 7; c++) {
+                    const slotContainer = document.createElement('div');
+                    slotContainer.className = 'board-slot';
+
+                    let cellValue = gridState[r][c];
+
+                    if (cellValue === -1) {
+                        slotContainer.classList.add('invalid-dead-zone');
+                    } else {
+                        // Create interactive base target hole asset
+                        const holeElement = document.createElement('div');
+                        holeElement.className = 'hole';
+                        
+                        if (cellValue === 1) {
+                            const pegElement = document.createElement('div');
+                            pegElement.className = 'peg';
+                            
+                            // Highlight peg if it was the currently chosen token focus
+                            if (selectedPeg && selectedPeg.r === r && selectedPeg.c === c) {
+                                pegElement.classList.add('selected');
+                            }
+                            
+                            holeElement.appendChild(pegElement);
+                        }
+
+                        // Attach cross-platform universal input listeners
+                        holeElement.addEventListener('click', (e) => {
+                            e.preventDefault();
+                            handleSlotInteraction(r, c);
+                        });
+
+                        slotContainer.appendChild(holeElement);
+                    }
+
+                    boardDOM.appendChild(slotContainer);
+                }
+            }
+        }
+
+        function handleSlotInteraction(r, c) {
+            if (gameState !== 'PLAYING') return;
+
+            let clickedVal = gridState[r][c];
+
+            if (clickedVal === 1) {
+                // User tapped on a peg piece token
+                if (selectedPeg && selectedPeg.r === r && selectedPeg.c === c) {
+                    // Clicked the same peg twice -> De-select it
+                    selectedPeg = null;
+                } else {
+                    // Cache item index as active selection frame focus
+                    selectedPeg = { r: r, c: c };
+                }
+                drawBoardDOM();
+            } 
+            else if (clickedVal === 0) {
+                // User tapped on an empty hole -> Attempt jump validation checking parameters
+                if (selectedPeg) {
+                    if (validateAndExecutePegJump(selectedPeg.r, selectedPeg.c, r, c)) {
+                        selectedPeg = null; // Flush cache selection focus on landing success
+                        evaluateMatchStateOverwatches();
+                    }
+                }
+            }
+        }
+
+        function validateAndExecutePegJump(fromR, fromC, toR, toC) {
+            let rowOffset = toR - fromR;
+            let colOffset = toC - fromC;
+
+            // Enforce binary grid check: jump must be exactly 2 spaces away linearly (no diagonals)
+            let isVerticalJump = (Math.abs(rowOffset) === 2 && colOffset === 0);
+            let isHorizontalJump = (Math.abs(colOffset) === 2 && rowOffset === 0);
+
+            if (!isVerticalJump && !isHorizontalJump) return false;
+
+            // Pinpoint the absolute middle slot indices being jumped over
+            let middleR = fromR + (rowOffset / 2);
+            let middleC = fromC + (colOffset / 2);
+
+            // Verify a valid peg occupies that mid-way node space intersection row
+            if (gridState[middleR][middleC] === 1) {
+                // Execute logical peg jumps shifts assignments variables parameters
+                gridState[fromR][fromC] = 0;   // Original slot emptied
+                gridState[middleR][middleC] = 0; // Jumped peg removed
+                gridState[toR][toC] = 1;       // Destination hole filled
+
+                totalPegsRemaining--;
+                countBox.innerText = totalPegsRemaining;
+                logMessage(`Peg jump: (${fromR + 1},${fromC + 1}) → (${toR + 1},${toC + 1})`);
+                
+                drawBoardDOM();
+                return true;
+            }
+
+            return false;
+        }
+
+        function evaluateMatchStateOverwatches() {
+            let legalMovesAvailable = 0;
+
+            // Scan board array dimension layers looking for any possible jumps remaining
+            for (let r = 0; r < 7; r++) {
+                for (let c = 0; c < 7; c++) {
+                    if (gridState[r][c] === 1) {
+                        // Scan all 4 cardinal vectors directions
+                        let directions = [{dr:-2,dc:0}, {dr:2,dc:0}, {dr:0,dc:-2}, {dr:0,dc:2}];
+                        directions.forEach(d => {
+                            let targetR = r + d.dr;
+                            let targetC = c + d.dc;
+                            let midR = r + (d.dr / 2);
+                            let midC = c + (d.dc / 2);
+
+                            if (targetR >= 0 && targetR < 7 && targetC >= 0 && targetC < 7) {
+                                if (gridState[targetR][targetC] === 0 && gridState[midR][midC] === 1) {
+                                    legalMovesAvailable++;
+                                }
+                            }
+                        });
+                    }
+                }
+            }
+
+            if (legalMovesAvailable === 0) {
+                gameState = 'ENDED';
+                // Evaluate precise standard win tiers thresholds
+                if (totalPegsRemaining === 1 && gridState[3][3] === 1) {
+                    statusBox.style.backgroundColor = '#22cc44';
+                    statusBox.innerText = 'PERFECT SCORE!';
+                    logMessage('CRITICAL EXCELLENCE: Left exactly 1 peg dead-center!');
+                } else if (totalPegsRemaining === 1) {
+                    statusBox.style.backgroundColor = '#ffcc00';
+                    statusBox.style.color = '#000';
+                    statusBox.innerText = 'SOLVED!';
+                    logMessage('SUCCESS: Left exactly 1 peg remaining on board.');
+                } else {
+                    statusBox.style.backgroundColor = '#ff3333';
+                    statusBox.innerText = 'NO MOVES REMAINING';
+                    logMessage(`GAME OVER: Run halted with ${totalPegsRemaining} pegs left.`);
+                }
+            }
+        }
+
+        document.getElementById('resetBtn').addEventListener('click', (e) => {
+            e.preventDefault();
+            buildLogicalMatrix();
+            statusBox.style.backgroundColor = '#66fcf1';
+            statusBox.style.color = '#000';
+            statusBox.innerText = 'OPERATIONAL';
+            logMessage('Registry refreshed. Fresh grid deployed.');
+            drawBoardDOM();
+        });
+
+        // Initialize setup elements parameters metrics on boot launch cycle sequence lines
+        buildLogicalMatrix();
+        drawBoardDOM();
+    </script>
+</body>
+</html>
